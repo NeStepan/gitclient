@@ -50,9 +50,8 @@ class SettingsStore extends ChangeNotifier {
           : login;
     }
     if (authorEmail.trim().isEmpty) {
-      authorEmail = (email != null && email!.trim().isNotEmpty)
-          ? email!.trim()
-          : '${login}@users.noreply.github.com';
+      final e = (email ?? '').trim();
+      authorEmail = e.isNotEmpty ? e : '${login}@users.noreply.github.com';
     }
     final p = _prefs ?? await SharedPreferences.getInstance();
     _prefs = p;

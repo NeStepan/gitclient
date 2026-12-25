@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dargit/dargit.dart';
@@ -129,8 +128,6 @@ class GitOps {
       throw GitOpsException('Ошибка файловой системы: ${e.message}');
     }
   }
-
-  bool get _isAndroid => Platform.isAndroid;
 
   // ---------------------------------------------------------------------------
   // Настройка / клонирование
