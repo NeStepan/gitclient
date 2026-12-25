@@ -1,0 +1,44 @@
+# GitClient
+
+Git-клиент для Android на Flutter: клонирует репозитории в папку, выбранную на
+устройстве, и интегрирован с GitHub.
+
+## Возможности
+
+- Клонирование любого git-репозитория (HTTPS) в выбранную папку устройства:
+  встроенный файловый менеджер папок (реальные пути через `dart:io`), запрос
+  доступа «Ко всем файлам» на Android 11+.
+- Список локальных репозиториев на главном экране (хранится в
+  `SharedPreferences`), удаление из списка или с диска.
+- Экран репозитория: текущая ветка, `git status` (изменённые/новые/удалённые
+  файлы), история коммитов, коммит всех изменений, `pull` (fast-forward или
+  rebase с отчётом о конфликтах), `push`, переключение и создание веток.
+- GitHub: вход по Personal Access Token (хранится в `SharedPreferences`),
+  список своих репозиториев (включая приватные), поиск по GitHub, карточка
+  репозитория с README и открытыми issues/PR, клонирование в один тап.
+  Токен отправляется только на `github.com` (Basic auth для HTTPS-clone).
+- Чистый Dart-движок [`dargit`](https://pub.dev/packages/dargit) — без
+  нативного git и FFI, поэтому работает на Android без Termux.
+
+## Структура
+
+- `lib/services/git_ops.dart` — обёртка над dargit: clone (с retry при сетевых
+  сбоях), pull, push, status, log, ветки, коммиты.
+- `lib/services/github_api.dart` — REST-клиент GitHub API.
+- `lib/services/store.dart` — настройки и список репозиториев.
+- `lib/pages/` — экраны: репозитории, клонирование, репозиторий, GitHub,
+  карточка репозитория GitHub, выбор папки, настройки.
+- `android/` — Android-проект; `su.pssx.gitclient`, arm64-v8a.
+
+## Сборка
+
+APK собирается в GitHub Actions (`.github/workflows/build.yml`): Flutter
+3.50.4, Java 21, `flutter build apk --release --target-platform android-arm64`,
+release-подпись из секретов, затем APK отправляется в Telegram.
+
+Локально нужен Flutter SDK ≥ 3.47:
+
+```bash
+flutter pub get
+flutter build apk --release --target-platform android-arm64
+```

@@ -1,0 +1,23 @@
+name: gitclient
+description: "GitClient — Android git-клиент: клонирование репозиториев в выбранную папку и интеграция с GitHub."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.7.0
+  shared_preferences: ^2.5.6
+  permission_handler: ^13.1.1
+  dargit: ^0.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
