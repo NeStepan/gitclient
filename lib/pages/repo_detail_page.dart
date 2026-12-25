@@ -93,7 +93,10 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
 
   Future<void> _pull() async {
     await _runBusy('Получение изменений из origin…', () async {
-      final result = await _ops().pull(_path, token: settingsStore.githubToken);
+      final result = await _ops().pull(
+        _path,
+        token: await settingsStore.freshGithubToken(),
+      );
       if (!mounted) return;
       if (result.hasConflicts) {
         await _showConflicts(result.conflicts);
@@ -174,7 +177,7 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
 
   Future<void> _push() async {
     await _runBusy('Отправка в origin…', () async {
-      await _ops().push(_path, token: settingsStore.githubToken);
+      await _ops().push(_path, token: await settingsStore.freshGithubToken());
       _toast('Ветка $_branch отправлена в origin');
     });
   }

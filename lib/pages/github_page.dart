@@ -182,7 +182,7 @@ class _GithubPageState extends State<GithubPage> {
       setState(() => _loadingMore = true);
     }
     try {
-      final api = GithubApi(token: token);
+      final api = githubApiFromSettings();
       final nextPage = more ? _page + 1 : 1;
       final list = await api.listMyRepos(page: nextPage, perPage: 30);
       if (!mounted) return;
@@ -223,7 +223,7 @@ class _GithubPageState extends State<GithubPage> {
       setState(() => _loadingMore = true);
     }
     try {
-      final api = GithubApi(token: settingsStore.githubToken);
+      final api = githubApiFromSettings();
       final nextPage = more ? _page + 1 : 1;
       final list = await api.searchRepos(query, page: nextPage, perPage: 30);
       if (!mounted) return;

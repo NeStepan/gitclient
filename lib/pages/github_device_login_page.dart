@@ -85,7 +85,7 @@ class _GithubDeviceLoginPageState extends State<GithubDeviceLoginPage> {
       if (!mounted) return;
       if (status is DeviceTokenSuccess) {
         setState(() => _finishing = true);
-        await _finishLogin(status.token);
+        await _finishLogin(status);
         return;
       }
       if (status is DeviceTokenSlowDown) {
@@ -104,15 +104,17 @@ class _GithubDeviceLoginPageState extends State<GithubDeviceLoginPage> {
     }
   }
 
-  Future<void> _finishLogin(String token) async {
+  Future<void> _finishLogin(DeviceTokenSuccess token) async {
     try {
-      final user = await GithubApi(token: token).getUser();
+      final user = await GithubApi(token: token.token).getUser();
       await settingsStore.setGithub(
-        token: token,
+        token: token.token,
         login: user.login,
         avatarUrl: user.avatarUrl,
         name: user.name,
         email: user.email,
+        refreshToken: token.refreshToken,
+        expiresIn: token.expiresIn,
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);

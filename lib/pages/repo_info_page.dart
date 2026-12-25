@@ -32,7 +32,7 @@ class _RepoInfoPageState extends State<RepoInfoPage> {
 
   Future<void> _loadReadme() async {
     try {
-      final api = GithubApi(token: settingsStore.githubToken);
+      final api = githubApiFromSettings();
       final text = await api.getReadme(widget.repo.fullName);
       if (!mounted) return;
       setState(() {
@@ -50,7 +50,7 @@ class _RepoInfoPageState extends State<RepoInfoPage> {
 
   Future<void> _loadIssues() async {
     try {
-      final api = GithubApi(token: settingsStore.githubToken);
+      final api = githubApiFromSettings();
       final list = await api.getIssues(widget.repo.fullName);
       if (!mounted) return;
       setState(() {

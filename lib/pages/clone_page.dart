@@ -109,7 +109,7 @@ class _ClonePageState extends State<ClonePage> {
       await GitOps(
         authorName: settingsStore.authorName,
         authorEmail: settingsStore.authorEmail,
-      ).clone(url, dest, token: settingsStore.githubToken);
+      ).clone(url, dest, token: await settingsStore.freshGithubToken());
       final record = RepoRecord(
         path: dest,
         url: url,

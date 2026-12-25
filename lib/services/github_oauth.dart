@@ -48,8 +48,15 @@ class DeviceTokenSlowDown extends DeviceTokenStatus {
 }
 
 class DeviceTokenSuccess extends DeviceTokenStatus {
-  const DeviceTokenSuccess(this.token);
+  const DeviceTokenSuccess(this.token, {this.refreshToken, this.expiresIn});
   final String token;
+
+  /// Приходит, если у OAuth-приложения включены истекающие токены
+  /// (или запрошен scope `offline_access`).
+  final String? refreshToken;
+
+  /// Срок жизни access-токена в секундах.
+  final int? expiresIn;
 }
 
 class DeviceTokenFailure extends DeviceTokenStatus {
@@ -58,8 +65,11 @@ class DeviceTokenFailure extends DeviceTokenStatus {
 }
 
 class GithubOAuthException implements Exception {
-  GithubOAuthException(this.message);
+  GithubOAuthException(this.message, {this.code});
   final String message;
+
+  /// Код ошибки GitHub (`bad_refresh_token`, `access_denied`, …), если был.
+  final String? code;
 
   @override
   String toString() => message;
@@ -75,8 +85,10 @@ class GithubOAuthClient {
   final String clientId;
   final http.Client _client;
 
+  /// [offline_access] нужен, чтобы GitHub выдавал refresh_token даже без
+  /// включённых «истекающих» токенов в настройках OAuth-приложения.
   Future<DeviceCode> requestDeviceCode({
-    String scope = 'repo read:user',
+    String scope = 'repo read:user offline_access',
   }) async {
     final id = clientId.trim();
     if (id.isEmpty) {
@@ -157,7 +169,13 @@ class GithubOAuthClient {
       );
     }
     final token = data['access_token']?.toString() ?? '';
-    if (token.isNotEmpty) return DeviceTokenSuccess(token);
+    if (token.isNotEmpty) {
+      return DeviceTokenSuccess(
+        token,
+        refreshToken: _nonEmpty(data['refresh_token']),
+        expiresIn: (data['expires_in'] as num?)?.toInt(),
+      );
+    }
     final error = data['error']?.toString() ?? '';
     if (error == 'authorization_pending') return const DeviceTokenPending();
     if (error == 'slow_down') {
@@ -172,10 +190,66 @@ class GithubOAuthClient {
     );
   }
 
+  /// Обновление пары токенов по refresh_token.
+  ///
+  /// Токены, выданные device flow, обновляются без client_secret.
+  /// Старый refresh_token и старый access_token после обмена недействительны —
+  /// новый refresh_token обязательно нужно сохранить.
+  Future<DeviceTokenSuccess> refreshAccessToken(String refreshToken) async {
+    http.Response resp;
+    try {
+      resp = await _client
+          .post(
+            Uri.parse('https://github.com/login/oauth/access_token'),
+            headers: const {'Accept': 'application/json'},
+            body: {
+              'client_id': clientId.trim(),
+              'grant_type': 'refresh_token',
+              'refresh_token': refreshToken,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      throw GithubOAuthException('Нет связи с GitHub: проверьте интернет');
+    }
+    Map<String, dynamic> data;
+    try {
+      data = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      throw GithubOAuthException(
+        'Некорректный ответ GitHub (HTTP ${resp.statusCode})',
+      );
+    }
+    final token = data['access_token']?.toString() ?? '';
+    if (token.isNotEmpty) {
+      return DeviceTokenSuccess(
+        token,
+        refreshToken: _nonEmpty(data['refresh_token']) ?? refreshToken,
+        expiresIn: (data['expires_in'] as num?)?.toInt(),
+      );
+    }
+    final error = data['error']?.toString() ?? '';
+    throw GithubOAuthException(
+      _describe(
+        error.isEmpty ? 'http_${resp.statusCode}' : error,
+        data['error_description']?.toString(),
+      ),
+      code: error.isEmpty ? null : error,
+    );
+  }
+
+  static String? _nonEmpty(Object? value) {
+    final s = value?.toString().trim() ?? '';
+    return s.isEmpty ? null : s;
+  }
+
   static String _describe(String error, String? description) {
     switch (error) {
       case 'device_flow_disabled':
         return 'В настройках приложения GitHub не включён Device Flow';
+      case 'bad_refresh_token':
+      case 'invalid_grant':
+        return 'Сессия GitHub истекла — войдите заново';
       case 'unauthorized_client':
       case 'incorrect_client_credentials':
         return 'Неверный client_id OAuth-приложения';

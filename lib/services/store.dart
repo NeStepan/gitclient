@@ -3,9 +3,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'github_oauth.dart';
+
 /// Настройки приложения (SharedPreferences) + данные GitHub-аккаунта.
 class SettingsStore extends ChangeNotifier {
   static const _kToken = 'github_token';
+  static const _kRefreshToken = 'github_refresh_token';
+  static const _kTokenExpiresAt = 'github_token_expires_at';
   static const _kLogin = 'github_login';
   static const _kAvatar = 'github_avatar';
   static const _kAuthorName = 'git_author_name';
@@ -15,18 +19,35 @@ class SettingsStore extends ChangeNotifier {
   SharedPreferences? _prefs;
 
   String githubToken = '';
+  String githubRefreshToken = '';
+  DateTime? githubTokenExpiresAt;
   String githubLogin = '';
   String githubAvatar = '';
   String authorName = '';
   String authorEmail = '';
   String lastFolder = '';
 
+  Future<bool>? _refreshInFlight;
+
   bool get hasGithub => githubLogin.isNotEmpty && githubToken.isNotEmpty;
+
+  /// Токен получен через OAuth и его можно обновить без нового входа.
+  bool get canRefreshGithub => githubRefreshToken.isNotEmpty;
+
+  bool get _tokenExpiresSoon {
+    final exp = githubTokenExpiresAt;
+    if (exp == null) return false;
+    return DateTime.now().add(const Duration(seconds: 120)).isAfter(exp);
+  }
 
   Future<void> load() async {
     final p = _prefs ?? await SharedPreferences.getInstance();
     _prefs = p;
     githubToken = p.getString(_kToken) ?? '';
+    githubRefreshToken = p.getString(_kRefreshToken) ?? '';
+    githubTokenExpiresAt = DateTime.tryParse(
+      p.getString(_kTokenExpiresAt) ?? '',
+    );
     githubLogin = p.getString(_kLogin) ?? '';
     githubAvatar = p.getString(_kAvatar) ?? '';
     authorName = p.getString(_kAuthorName) ?? '';
@@ -40,8 +61,20 @@ class SettingsStore extends ChangeNotifier {
     String? avatarUrl,
     String? name,
     String? email,
+    String? refreshToken,
+    int? expiresIn,
   }) async {
     githubToken = token;
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      githubRefreshToken = refreshToken;
+      githubTokenExpiresAt = expiresIn != null
+          ? DateTime.now().add(Duration(seconds: expiresIn))
+          : null;
+    } else {
+      // Ручной Personal Access Token — обновлять нечем.
+      githubRefreshToken = '';
+      githubTokenExpiresAt = null;
+    }
     githubLogin = login;
     githubAvatar = avatarUrl ?? '';
     if (authorName.trim().isEmpty) {
@@ -56,6 +89,7 @@ class SettingsStore extends ChangeNotifier {
     final p = _prefs ?? await SharedPreferences.getInstance();
     _prefs = p;
     await p.setString(_kToken, githubToken);
+    await _persistSessionTokens(p);
     await p.setString(_kLogin, githubLogin);
     await p.setString(_kAvatar, githubAvatar);
     await p.setString(_kAuthorName, authorName);
@@ -63,13 +97,90 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _persistSessionTokens(SharedPreferences p) async {
+    await p.setString(_kToken, githubToken);
+    if (githubRefreshToken.isEmpty) {
+      await p.remove(_kRefreshToken);
+    } else {
+      await p.setString(_kRefreshToken, githubRefreshToken);
+    }
+    final exp = githubTokenExpiresAt;
+    if (exp == null) {
+      await p.remove(_kTokenExpiresAt);
+    } else {
+      await p.setString(_kTokenExpiresAt, exp.toIso8601String());
+    }
+  }
+
+  /// Токен, готовый к использованию: обновляет его заранее, если срок вышел
+  /// или вот-вот выйдет. При сетевой ошибке возвращает текущий токен.
+  Future<String> freshGithubToken() async {
+    if (githubRefreshToken.isNotEmpty && _tokenExpiresSoon) {
+      await refreshGithubToken();
+    }
+    return githubToken;
+  }
+
+  /// Обновляет access-токен по refresh-токену.
+  ///
+  /// Возвращает true, если токен обновлён. Параллельные вызовы ждут один запрос:
+  /// GitHub гасит старый refresh_token после первого использования.
+  Future<bool> refreshGithubToken() {
+    if (githubRefreshToken.isEmpty) return Future.value(false);
+    final running = _refreshInFlight;
+    if (running != null) return running;
+    final future = _doRefresh();
+    _refreshInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+    });
+  }
+
+  Future<bool> _doRefresh() async {
+    final refresh = githubRefreshToken;
+    if (refresh.isEmpty) return false;
+    try {
+      final res = await GithubOAuthClient().refreshAccessToken(refresh);
+      // Пока шёл запрос, пользователь мог выйти или войти другим токеном.
+      if (githubRefreshToken != refresh) return false;
+      githubToken = res.token;
+      githubRefreshToken = res.refreshToken ?? refresh;
+      githubTokenExpiresAt = res.expiresIn != null
+          ? DateTime.now().add(Duration(seconds: res.expiresIn!))
+          : null;
+      final p = _prefs ?? await SharedPreferences.getInstance();
+      _prefs = p;
+      await _persistSessionTokens(p);
+      notifyListeners();
+      return true;
+    } on GithubOAuthException catch (e) {
+      // Refresh-токен просрочен (6 мес.) или отозван — вход только заново.
+      if (e.code == 'bad_refresh_token' ||
+          e.code == 'invalid_grant' ||
+          e.code == 'unauthorized_client') {
+        githubRefreshToken = '';
+        githubTokenExpiresAt = null;
+        final p = _prefs ?? await SharedPreferences.getInstance();
+        _prefs = p;
+        await _persistSessionTokens(p);
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> clearGithub() async {
     githubToken = '';
+    githubRefreshToken = '';
+    githubTokenExpiresAt = null;
     githubLogin = '';
     githubAvatar = '';
     final p = _prefs ?? await SharedPreferences.getInstance();
     _prefs = p;
     await p.remove(_kToken);
+    await p.remove(_kRefreshToken);
+    await p.remove(_kTokenExpiresAt);
     await p.remove(_kLogin);
     await p.remove(_kAvatar);
     notifyListeners();

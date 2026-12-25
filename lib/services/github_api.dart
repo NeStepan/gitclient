@@ -124,12 +124,18 @@ class GithubIssue {
 
 /// Клиент REST API GitHub (api.github.com).
 class GithubApi {
-  GithubApi({String? token, http.Client? client})
+  GithubApi({String? token, this.refreshToken, http.Client? client})
     : token = (token ?? '').trim(),
       _client = client ?? http.Client();
 
-  final String token;
+  String token;
+
+  /// Обновляет access-токен и возвращает новый (или null, если не вышло).
+  /// Вызывается один раз при ответе 401.
+  final Future<String?> Function()? refreshToken;
+
   final http.Client _client;
+  bool _refreshTried = false;
 
   static const String _base = 'https://api.github.com';
 
@@ -147,27 +153,21 @@ class GithubApi {
   }
 
   Future<dynamic> _get(String path, {Map<String, String>? query}) async {
-    http.Response? resp;
-    for (var attempt = 0; attempt < 2; attempt++) {
+    var response = await _send(path, query);
+    // Токен мог истечь (OAuth-токены живут 8 ч) — обновляем и пробуем ещё раз.
+    if (response.statusCode == 401 && refreshToken != null && !_refreshTried) {
+      _refreshTried = true;
+      String? next;
       try {
-        resp = await _client
-            .get(_uri(path, query), headers: _headers)
-            .timeout(const Duration(seconds: 20));
-      } catch (e) {
-        resp = null;
-        if (attempt == 0) {
-          await Future<void>.delayed(const Duration(seconds: 2));
-          continue;
-        }
-        throw GithubApiException(0, 'Нет связи с GitHub: проверьте интернет');
+        next = await refreshToken!.call();
+      } catch (_) {
+        next = null;
       }
-      if (resp.statusCode >= 500 && attempt == 0) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-        continue;
+      if (next != null && next.isNotEmpty && next != token) {
+        token = next;
+        response = await _send(path, query);
       }
-      break;
     }
-    final response = resp!;
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return null;
       try {
@@ -192,10 +192,35 @@ class GithubApi {
     );
   }
 
+  /// GET с повторами на сетевых сбоях и 5xx.
+  Future<http.Response> _send(String path, Map<String, String>? query) async {
+    http.Response? resp;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        resp = await _client
+            .get(_uri(path, query), headers: _headers)
+            .timeout(const Duration(seconds: 20));
+      } catch (e) {
+        resp = null;
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          continue;
+        }
+        throw GithubApiException(0, 'Нет связи с GitHub: проверьте интернет');
+      }
+      if (resp.statusCode >= 500 && attempt == 0) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        continue;
+      }
+      break;
+    }
+    return resp!;
+  }
+
   static String _friendly(int status, String message) {
     switch (status) {
       case 401:
-        return 'Неверный или просроченный токен GitHub';
+        return 'Токен GitHub истёк или отозван — войдите заново';
       case 403:
         if (message.toLowerCase().contains('rate limit')) {
           return 'Превышен лимит запросов GitHub. Попробуйте позже или войдите с токеном.';
