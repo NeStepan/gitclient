@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/format.dart';
 import '../services/github_api.dart';
@@ -86,6 +88,27 @@ class _GithubPageState extends State<GithubPage> {
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const GithubDeviceLoginPage()),
     );
+  }
+
+  Future<void> _openTokenPage() async {
+    final uri = Uri.parse(
+      'https://github.com/settings/tokens/new?scopes=repo,read:user&description=GitClient',
+    );
+    var ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok && mounted) {
+      await Clipboard.setData(ClipboardData(text: uri.toString()));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Не удалось открыть браузер — ссылка скопирована'),
+        ),
+      );
+    }
   }
 
   Future<void> _login() async {
@@ -347,7 +370,15 @@ class _GithubPageState extends State<GithubPage> {
               ),
               onSubmitted: (_) => _login(),
             ),
-            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _openTokenPage,
+                icon: const Icon(Icons.open_in_browser),
+                label: const Text('Создать токен на сайте GitHub'),
+              ),
+            ),
+            const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: _loginBusy ? null : _login,
               icon: _loginBusy
