@@ -16,9 +16,30 @@ env:
   FLUTTER_VERSION: "3.50.4"
 
 jobs:
+  test:
+    name: Widget tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run widget tests
+        run: flutter test
+
   android:
     name: Android APK
     runs-on: ubuntu-latest
+    needs: [test]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

@@ -23,9 +23,13 @@ Future<bool> ensureStoragePermission() async {
 /// Проверка (без запроса) есть ли сейчас доступ к общей памяти.
 Future<bool> hasStoragePermission() async {
   if (!Platform.isAndroid) return true;
-  final manage = await Permission.manageExternalStorage.isGranted;
-  if (manage) return true;
-  return Permission.storage.isGranted;
+  try {
+    final manage = await Permission.manageExternalStorage.isGranted;
+    if (manage) return true;
+    return Permission.storage.isGranted;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// Папка по умолчанию для клонирования.
