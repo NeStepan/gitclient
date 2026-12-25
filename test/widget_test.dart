@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:gitclient/main.dart';
+import 'package:gitclient/pages/github_device_login_page.dart';
 import 'package:gitclient/services/globals.dart';
 
 void main() {
@@ -44,5 +45,14 @@ void main() {
     );
     await tester.pump();
     expect(find.textContaining('/gitclient'), findsWidgets);
+  });
+
+  testWidgets('device-flow: без сети показывает ошибку и «Повторить»', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: GithubDeviceLoginPage()));
+    await tester.pumpAndSettle();
+    expect(find.text('Повторить'), findsOneWidget);
+    expect(find.text('Вход через GitHub'), findsOneWidget);
   });
 }

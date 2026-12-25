@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../services/format.dart';
 import '../services/github_api.dart';
+import '../services/github_oauth.dart';
 import '../services/globals.dart';
 import 'clone_page.dart';
+import 'github_device_login_page.dart';
 import 'repo_info_page.dart';
 
 /// Вкладка GitHub: вход по Personal Access Token, свои репозитории и поиск.
@@ -20,6 +22,7 @@ class _GithubPageState extends State<GithubPage> {
 
   // Вход
   bool _loginBusy = false;
+  bool _manualLogin = false;
   String? _loginError;
 
   // Списки
@@ -70,6 +73,19 @@ class _GithubPageState extends State<GithubPage> {
     } else {
       setState(() {});
     }
+  }
+
+  Future<void> _openOAuth() async {
+    if (kGithubOAuthClientId.trim().isEmpty) {
+      setState(() {
+        _loginError = 'OAuth не настроен: не задан client_id приложения GitHub';
+        _manualLogin = true;
+      });
+      return;
+    }
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const GithubDeviceLoginPage()),
+    );
   }
 
   Future<void> _login() async {
@@ -272,21 +288,24 @@ class _GithubPageState extends State<GithubPage> {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _tokenCtrl,
-            obscureText: true,
-            enabled: !_loginBusy,
-            autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'Personal Access Token',
-              hintText: 'ghp_… или github_pat_…',
-              prefixIcon: Icon(Icons.key),
-              border: OutlineInputBorder(),
+          FilledButton.icon(
+            onPressed: _loginBusy ? null : _openOAuth,
+            icon: const Icon(Icons.open_in_browser),
+            label: const Text('Войти через GitHub'),
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: TextButton(
+              onPressed: () => setState(() => _manualLogin = !_manualLogin),
+              child: Text(
+                _manualLogin
+                    ? 'Скрыть вход по токену'
+                    : 'Войти по токену вручную',
+              ),
             ),
-            onSubmitted: (_) => _login(),
           ),
           if (_loginError != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Card(
               margin: EdgeInsets.zero,
               color: theme.colorScheme.errorContainer,
@@ -313,18 +332,34 @@ class _GithubPageState extends State<GithubPage> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _loginBusy ? null : _login,
-            icon: _loginBusy
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.login),
-            label: Text(_loginBusy ? 'Проверка токена…' : 'Войти'),
-          ),
+          if (_manualLogin) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _tokenCtrl,
+              obscureText: true,
+              enabled: !_loginBusy,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Personal Access Token',
+                hintText: 'ghp_… или github_pat_…',
+                prefixIcon: Icon(Icons.key),
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _login(),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _loginBusy ? null : _login,
+              icon: _loginBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.login),
+              label: Text(_loginBusy ? 'Проверка токена…' : 'Войти по токену'),
+            ),
+          ],
           const SizedBox(height: 24),
           Card(
             margin: EdgeInsets.zero,
