@@ -2,15 +2,14 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// client_id OAuth-приложения GitHub (device flow).
+/// client_id отдельного OAuth-приложения GitHub «GitClient»
+/// (Device Flow включён в его настройках на github.com).
 ///
 /// Можно переопределить при сборке:
 /// `flutter build apk --dart-define=GITHUB_OAUTH_CLIENT_ID=...`
-/// По умолчанию — GitHub App `bobrya-agent` (для него нужно включить
-/// Device Flow в настройках на github.com).
 const String kGithubOAuthClientId = String.fromEnvironment(
   'GITHUB_OAUTH_CLIENT_ID',
-  defaultValue: 'Iv23li49Meff4ZprOqnZ',
+  defaultValue: 'Ov23liIeDAlF72DInXE0',
 );
 
 /// Ответ GitHub на запрос кода устройства.

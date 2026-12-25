@@ -20,9 +20,10 @@ Git-клиент для Android на Flutter: клонирует репозит�
   даёт список своих репозиториев (включая приватные), поиск по GitHub,
   карточку с README и issues/PR и клонирование в один тап. Токен отправляется
   только на `github.com` (Basic auth для HTTPS-clone).
-- OAuth Device Flow требует client_id приложения GitHub с включённым Device
-  Flow; по умолчанию прописан client_id GitHub App `bobrya-agent`, можно
-  переопределить при сборке: `--dart-define=GITHUB_OAUTH_CLIENT_ID=...`.
+- Вход через сайт работает по OAuth Device Flow отдельного OAuth-приложения
+  GitHub «GitClient» (Device Flow включён в его настройках); client_id
+  `Ov23liIeDAlF72DInXE0` прописан по умолчанию и переопределяется при сборке:
+  `--dart-define=GITHUB_OAUTH_CLIENT_ID=...`.
 - Чистый Dart-движок [`dargit`](https://pub.dev/packages/dargit) — без
   нативного git и FFI, поэтому работает на Android без Termux.
 
