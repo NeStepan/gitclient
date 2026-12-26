@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/format.dart';
 import '../services/git_ops.dart';
 import '../services/globals.dart';
+import '../widgets/file_diff_card.dart';
 
 /// Экран коммита: сообщение, автор, статистика и что изменилось по файлам.
 class CommitPage extends StatefulWidget {
@@ -176,7 +177,7 @@ class _CommitPageState extends State<CommitPage> {
               title: Text('Изменений нет (пустой коммит)'),
             ),
           ),
-        for (final f in d.files) _FileChangesCard(file: f),
+        for (final f in d.files) FileDiffCard(file: f),
         if (d.filesTruncated)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -209,141 +210,6 @@ class _CommitPageState extends State<CommitPage> {
       child: Text(
         text,
         style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-}
-
-class _FileChangesCard extends StatelessWidget {
-  const _FileChangesCard({required this.file});
-
-  final CommitFile file;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = switch (file.status) {
-      'A' => Colors.green.shade600,
-      'D' => Colors.red.shade600,
-      _ => Colors.orange.shade700,
-    };
-    final stats = <String>[
-      file.statusLabel,
-      if (file.additions != null) '+${file.additions}',
-      if (file.deletions != null) '−${file.deletions}',
-    ].join('  ');
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: CircleAvatar(
-          radius: 12,
-          backgroundColor: color,
-          child: Text(
-            file.status,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        title: Text(
-          file.path,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-        ),
-        subtitle: Text(stats, style: theme.textTheme.bodySmall),
-        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [_buildBody(context)],
-      ),
-    );
-  }
-
-  Widget _buildBody(BuildContext context) {
-    final theme = Theme.of(context);
-    if (file.binary) {
-      return _note(context, 'Бинарный файл — текстовый патч не показан');
-    }
-    if (file.tooLarge) {
-      return _note(context, 'Файл слишком большой — патч не показан');
-    }
-    final patch = file.patch;
-    if (patch == null || patch.trim().isEmpty) {
-      return _note(context, 'Нет текстовых изменений');
-    }
-    final lines = patch.trimRight().split('\n');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [for (final line in lines) _patchLine(theme, line)],
-            ),
-          ),
-        ),
-        if (file.patchTruncated)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'Патч обрезан: показаны первые ${lines.length} строк.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _patchLine(ThemeData theme, String line) {
-    Color? bg;
-    Color? fg;
-    if (line.startsWith('@@')) {
-      fg = theme.colorScheme.primary;
-    } else if (line.startsWith('+')) {
-      bg = Colors.green.withValues(alpha: 0.18);
-      fg = theme.brightness == Brightness.dark
-          ? Colors.green.shade200
-          : Colors.green.shade900;
-    } else if (line.startsWith('-')) {
-      bg = Colors.red.withValues(alpha: 0.18);
-      fg = theme.brightness == Brightness.dark
-          ? Colors.red.shade200
-          : Colors.red.shade900;
-    }
-    return Container(
-      color: bg,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: Text(
-        line.isEmpty ? ' ' : line,
-        softWrap: false,
-        style: TextStyle(
-          fontFamily: 'monospace',
-          fontSize: 12,
-          height: 1.35,
-          color: fg,
-        ),
-      ),
-    );
-  }
-
-  Widget _note(BuildContext context, String text) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Text(
-        text,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
       ),
     );
   }

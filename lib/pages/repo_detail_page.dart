@@ -4,6 +4,8 @@ import '../services/format.dart';
 import '../services/git_ops.dart';
 import '../services/globals.dart';
 import '../services/store.dart';
+import '../widgets/repo_avatar.dart';
+import 'change_page.dart';
 import 'commit_page.dart';
 
 /// Экран локального репозитория: ветка, изменения, история, pull/push/коммит.
@@ -304,7 +306,19 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
     final record = widget.record;
     return Scaffold(
       appBar: AppBar(
-        title: Text(record.name),
+        title: Row(
+          children: [
+            RepoAvatar(repo: record, radius: 14),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                record.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Pull — получить изменения',
@@ -466,9 +480,19 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              trailing: Text(
-                                item.label,
+                              subtitle: Text(
+                                '${item.label} • нажмите для просмотра',
                                 style: theme.textTheme.bodySmall,
+                              ),
+                              trailing: const Icon(
+                                Icons.chevron_right,
+                                size: 18,
+                              ),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      ChangePage(dir: _path, path: item.path),
+                                ),
                               ),
                             ),
                         ],

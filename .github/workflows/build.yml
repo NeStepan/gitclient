@@ -94,7 +94,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: gitclient-android-*.apk
+          path: beavergit-android-*.apk
           if-no-files-found: error
           retention-days: 14
 

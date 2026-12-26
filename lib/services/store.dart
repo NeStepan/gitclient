@@ -218,6 +218,8 @@ class RepoRecord {
     required this.url,
     required this.name,
     required this.addedAt,
+    this.icon = '',
+    this.color = 0,
   });
 
   final String path;
@@ -225,11 +227,28 @@ class RepoRecord {
   final String name;
   final DateTime addedAt;
 
+  /// Ключ кастомной иконки ('' — стандартная папка), см. `repo_icons.dart`.
+  final String icon;
+
+  /// Цвет иконки ARGB (0 — цвет темы по умолчанию).
+  final int color;
+
+  RepoRecord copyWith({String? icon, int? color}) => RepoRecord(
+    path: path,
+    url: url,
+    name: name,
+    addedAt: addedAt,
+    icon: icon ?? this.icon,
+    color: color ?? this.color,
+  );
+
   Map<String, dynamic> toJson() => {
     'path': path,
     'url': url,
     'name': name,
     'addedAt': addedAt.toIso8601String(),
+    if (icon.isNotEmpty) 'icon': icon,
+    if (color != 0) 'color': color,
   };
 
   factory RepoRecord.fromJson(Map<String, dynamic> json) => RepoRecord(
@@ -238,6 +257,8 @@ class RepoRecord {
     name: (json['name'] ?? '').toString(),
     addedAt:
         DateTime.tryParse((json['addedAt'] ?? '').toString()) ?? DateTime.now(),
+    icon: (json['icon'] ?? '').toString(),
+    color: (json['color'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -284,6 +305,13 @@ class ReposStore extends ChangeNotifier {
 
   Future<void> remove(String path) async {
     repos = repos.where((r) => r.path != path).toList();
+    await _save();
+    notifyListeners();
+  }
+
+  /// Заменяет запись с тем же [RepoRecord.path] (например, после смены иконки).
+  Future<void> update(RepoRecord record) async {
+    repos = [for (final r in repos) r.path == record.path ? record : r];
     await _save();
     notifyListeners();
   }

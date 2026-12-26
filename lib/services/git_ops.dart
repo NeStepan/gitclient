@@ -56,7 +56,27 @@ class StatusItem {
   }
 }
 
-/// Файл, изменённый в коммите.
+/// Предел размера картинки для превью в интерфейсе.
+const int kImagePreviewMaxBytes = 3 * 1024 * 1024;
+
+/// Расширения, которые Flutter умеет показать через Image.memory.
+const Set<String> kImageExtensions = {
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+};
+
+/// Картинка ли файл (по расширению пути).
+bool looksLikeImagePath(String path) {
+  final dot = path.lastIndexOf('.');
+  if (dot < 0) return false;
+  return kImageExtensions.contains(path.substring(dot + 1).toLowerCase());
+}
+
+/// Файл, изменённый в коммите или в рабочей копии.
 class CommitFile {
   CommitFile({
     required this.path,
@@ -67,6 +87,10 @@ class CommitFile {
     this.binary = false,
     this.patchTruncated = false,
     this.tooLarge = false,
+    this.isImage = false,
+    this.imageBefore,
+    this.imageAfter,
+    this.imageTooLarge = false,
   });
 
   final String path;
@@ -85,6 +109,16 @@ class CommitFile {
   /// Патч длиннее лимита и обрезан.
   final bool patchTruncated;
   final bool tooLarge;
+
+  /// Картинка (png/jpg/gif/webp/bmp): вместо патча показывается превью.
+  final bool isImage;
+
+  /// Байты картинки до/после изменения (null, если стороны нет).
+  final Uint8List? imageBefore;
+  final Uint8List? imageAfter;
+
+  /// Картинка больше [kImagePreviewMaxBytes] — превью не прикладывается.
+  final bool imageTooLarge;
 
   String get statusLabel => switch (status) {
     'A' => 'добавлен',
@@ -494,6 +528,39 @@ class GitOps {
     }
   }
 
+  /// Изменение файла в рабочей копии (то, что показывает `git status`):
+  /// HEAD → файл на диске, с патчем или превью картинки.
+  Future<CommitFile> workingChange(String dir, String path) {
+    return _guard(() async {
+      return await Isolate.run(() => _readWorkingChange(dir, path));
+    });
+  }
+
+  static CommitFile _readWorkingChange(String dir, String path) {
+    final repo = Repository.open(dir);
+    try {
+      final odb = repo.odb;
+      final head = repo.headCommit;
+      Uint8List? before;
+      if (head != null) {
+        final entry = repo.treeOfCommit(head)[path];
+        if (entry != null) before = _readBlob(odb, entry.id);
+      }
+      Uint8List? after;
+      final work = repo.workDir;
+      if (work != null) {
+        final file = File('$work/$path');
+        if (file.existsSync()) after = file.readAsBytesSync();
+      }
+      final status = before == null ? 'A' : (after == null ? 'D' : 'M');
+      return _diffFile(path, status, before, after);
+    } finally {
+      try {
+        repo.odb.close();
+      } catch (_) {}
+    }
+  }
+
   /// Содержимое blob-объекта; null для submodule/отсутствующих объектов.
   static Uint8List? _readBlob(ObjectDatabase odb, String id) {
     try {
@@ -513,6 +580,19 @@ class GitOps {
   ) {
     final b = before ?? Uint8List(0);
     final a = after ?? Uint8List(0);
+    if (looksLikeImagePath(path)) {
+      final tooBig =
+          b.length > kImagePreviewMaxBytes || a.length > kImagePreviewMaxBytes;
+      return CommitFile(
+        path: path,
+        status: status,
+        binary: true,
+        isImage: true,
+        imageTooLarge: tooBig,
+        imageBefore: tooBig || b.isEmpty ? null : b,
+        imageAfter: tooBig || a.isEmpty ? null : a,
+      );
+    }
     if (looksBinary(b) || looksBinary(a)) {
       return CommitFile(path: path, status: status, binary: true);
     }

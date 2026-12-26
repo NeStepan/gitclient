@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../services/globals.dart';
 import '../services/store.dart';
+import '../widgets/repo_avatar.dart';
 import 'clone_page.dart';
 import 'repo_detail_page.dart';
+import 'repo_style_sheet.dart';
 
 /// Главная вкладка — список склонированных на устройство репозиториев.
 class ReposPage extends StatelessWidget {
@@ -70,9 +72,7 @@ class ReposPage extends StatelessWidget {
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
                         contentPadding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.folder_outlined),
-                        ),
+                        leading: RepoAvatar(repo: repo),
                         title: Text(
                           repo.name,
                           maxLines: 1,
@@ -96,6 +96,10 @@ class ReposPage extends StatelessWidget {
                           onSelected: (value) =>
                               _onAction(context, repo, value),
                           itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'style',
+                              child: Text('Иконка и цвет'),
+                            ),
                             PopupMenuItem(
                               value: 'remove',
                               child: Text('Убрать из списка'),
@@ -128,6 +132,11 @@ class ReposPage extends StatelessWidget {
     String action,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
+    if (action == 'style') {
+      final updated = await showRepoStyleSheet(context, repo);
+      if (updated != null) await reposStore.update(updated);
+      return;
+    }
     if (action == 'remove') {
       await reposStore.remove(repo.path);
       messenger.showSnackBar(
