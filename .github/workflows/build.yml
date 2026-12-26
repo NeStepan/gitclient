@@ -1,4 +1,4 @@
-name: Build GitClient
+name: Build BeaverGit
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-gitclient-${{ github.ref }}
+  group: build-beavergit-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -88,7 +88,7 @@ jobs:
       - name: Prepare artifact
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk \
-            "gitclient-android-${{ github.run_number }}.apk"
+            "beavergit-android-${{ github.run_number }}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -112,6 +112,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_THREAD_ID: ${{ secrets.TELEGRAM_THREAD_ID }}
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
@@ -130,15 +131,25 @@ jobs:
             exit 1
           fi
 
+          # Топик (message_thread_id) необязателен: без него Telegram шлёт в основу чата.
+          thread_form=()
+          thread_data=()
+          if [ -n "${TELEGRAM_THREAD_ID:-}" ]; then
+            thread_data=(--data-urlencode "message_thread_id=${TELEGRAM_THREAD_ID}")
+            thread_form=(-F "message_thread_id=${TELEGRAM_THREAD_ID}")
+          fi
+
           curl -sS --connect-timeout 30 --max-time 120 \
             --retry 3 --retry-delay 5 --retry-all-errors --fail-with-body \
             -X POST "${api}/sendMessage" \
             --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-            --data-urlencode "text=GitClient build #${RUN_NUMBER} (${short_sha}): APK ниже" > /dev/null
+            "${thread_data[@]}" \
+            --data-urlencode "text=BeaverGit build #${RUN_NUMBER} (${short_sha}): APK ниже" > /dev/null
 
           curl -sS --connect-timeout 30 --max-time 420 \
             --retry 3 --retry-delay 10 --retry-all-errors --fail-with-body \
             -X POST "${api}/sendDocument" \
             -F "chat_id=${TELEGRAM_CHAT_ID}" \
+            "${thread_form[@]}" \
             -F "document=@${apk}" \
-            -F "caption=GitClient build #${RUN_NUMBER} — Android APK (${short_sha})" > /dev/null
+            -F "caption=BeaverGit build #${RUN_NUMBER} — Android APK (${short_sha})" > /dev/null
