@@ -24,7 +24,7 @@ class ReposPage extends StatelessWidget {
       builder: (context, _) {
         final repos = reposStore.repos;
         return Scaffold(
-          appBar: AppBar(title: const Text('GitClient')),
+          appBar: AppBar(title: const Text('BeaverGit')),
           body: repos.isEmpty
               ? Center(
                   child: Padding(

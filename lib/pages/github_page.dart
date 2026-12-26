@@ -92,7 +92,7 @@ class _GithubPageState extends State<GithubPage> {
 
   Future<void> _openTokenPage() async {
     final uri = Uri.parse(
-      'https://github.com/settings/tokens/new?scopes=repo,read:user&description=GitClient',
+      'https://github.com/settings/tokens/new?scopes=repo,read:user&description=BeaverGit',
     );
     var ok = false;
     try {

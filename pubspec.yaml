@@ -1,5 +1,5 @@
-name: gitclient
-description: "GitClient — Android git-клиент: клонирование репозиториев в выбранную папку и интеграция с GitHub."
+name: beavergit
+description: "BeaverGit — Android git-клиент: клонирование репозиториев в выбранную папку и интеграция с GitHub."
 publish_to: 'none'
 version: 1.0.0+1
 

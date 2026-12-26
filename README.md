@@ -1,4 +1,4 @@
-# GitClient
+# BeaverGit
 
 Git-клиент для Android на Flutter: клонирует репозитории в папку, выбранную на
 устройстве, и интегрирован с GitHub.
@@ -13,6 +13,9 @@ Git-клиент для Android на Flutter: клонирует репозит�
 - Экран репозитория: текущая ветка, `git status` (изменённые/новые/удалённые
   файлы), история коммитов, коммит всех изменений, `pull` (fast-forward или
   rebase с отчётом о конфликтах), `push`, переключение и создание веток.
+- Коммит открывается по тапу в истории: сообщение, автор, дата, статистика
+  (+/−), список изменённых файлов, у каждого — унифицированный diff с
+  подсветкой строк (бинарные и слишком большие файлы помечаются).
 - GitHub: вход через сайт по OAuth Device Flow (кнопка «Войти через GitHub»:
   приложение показывает код, открывает github.com/login/device и ждёт
   подтверждения) или вручную по Personal Access Token (есть кнопка создания
@@ -21,7 +24,8 @@ Git-клиент для Android на Flutter: клонирует репозит�
   карточку с README и issues/PR и клонирование в один тап. Токен отправляется
   только на `github.com` (Basic auth для HTTPS-clone).
 - Вход через сайт работает по OAuth Device Flow отдельного OAuth-приложения
-  GitHub «GitClient» (Device Flow включён в его настройках); client_id
+  GitHub «GitClient» (название приложения на сайте GitHub; Device Flow
+  включён в его настройках); client_id
   `Ov23liIeDAlF72DInXE0` прописан по умолчанию и переопределяется при сборке:
   `--dart-define=GITHUB_OAUTH_CLIENT_ID=...`.
 - Чистый Dart-движок [`dargit`](https://pub.dev/packages/dargit) — без
@@ -30,11 +34,13 @@ Git-клиент для Android на Flutter: клонирует репозит�
 ## Структура
 
 - `lib/services/git_ops.dart` — обёртка над dargit: clone (с retry при сетевых
-  сбоях), pull, push, status, log, ветки, коммиты.
+  сбоях), pull, push, status, log, ветки, коммиты, детали коммита.
+- `lib/services/diff.dart` — Myers-diff и унифицированный патч (чистый Dart).
 - `lib/services/github_api.dart` — REST-клиент GitHub API.
 - `lib/services/store.dart` — настройки и список репозиториев.
-- `lib/pages/` — экраны: репозитории, клонирование, репозиторий, GitHub,
-  карточка репозитория GitHub, выбор папки, настройки.
+- `lib/pages/` — экраны: репозитории, клонирование, репозиторий, коммит
+  (изменения файлов), GitHub, карточка репозитория GitHub, выбор папки,
+  настройки.
 - `android/` — Android-проект; `su.pssx.gitclient`, arm64-v8a.
 
 ## Сборка

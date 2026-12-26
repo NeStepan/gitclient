@@ -4,6 +4,7 @@ import '../services/format.dart';
 import '../services/git_ops.dart';
 import '../services/globals.dart';
 import '../services/store.dart';
+import 'commit_page.dart';
 
 /// Экран локального репозитория: ветка, изменения, история, pull/push/коммит.
 class RepoDetailPage extends StatefulWidget {
@@ -498,6 +499,12 @@ class _RepoDetailPageState extends State<RepoDetailPage> {
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
                                   fontSize: 12,
+                                ),
+                              ),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      CommitPage(dir: _path, commitId: c.id),
                                 ),
                               ),
                             ),

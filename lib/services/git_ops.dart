@@ -1,6 +1,22 @@
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:dargit/dargit.dart';
+// Внутренние классы dargit (Repository/ObjectDatabase): публичный API не умеет
+// читать деревья коммитов, а для диффа они нужны. Версия пакета зафиксирована.
+// ignore: implementation_imports
+import 'package:dargit/src/objects.dart';
+// ignore: implementation_imports
+import 'package:dargit/src/repository.dart';
+
+import 'diff.dart';
+
+/// Сколько файлов в коммите показываем максимум.
+const int kCommitFilesLimit = 300;
+
+/// Строки патча одного файла: не больше этого числа на файл.
+const int kCommitPatchLinesLimit = 400;
 
 /// Ошибка git-операции с человекочитаемым сообщением (для показа в UI).
 class GitOpsException implements Exception {
@@ -38,6 +54,77 @@ class StatusItem {
     if (index == 'D' || worktree == 'D') return 'удалён';
     return 'изменён';
   }
+}
+
+/// Файл, изменённый в коммите.
+class CommitFile {
+  CommitFile({
+    required this.path,
+    required this.status,
+    this.additions,
+    this.deletions,
+    this.patch,
+    this.binary = false,
+    this.patchTruncated = false,
+    this.tooLarge = false,
+  });
+
+  final String path;
+
+  /// `A` — добавлен, `M` — изменён, `D` — удалён.
+  final String status;
+
+  /// null, если файл бинарный или слишком большой.
+  final int? additions;
+  final int? deletions;
+
+  /// Унифицированный diff (без заголовков `---/+++`).
+  final String? patch;
+  final bool binary;
+
+  /// Патч длиннее лимита и обрезан.
+  final bool patchTruncated;
+  final bool tooLarge;
+
+  String get statusLabel => switch (status) {
+    'A' => 'добавлен',
+    'D' => 'удалён',
+    _ => 'изменён',
+  };
+}
+
+/// Что изменилось в коммите: метаданные + файлы с патчами.
+class CommitDetails {
+  CommitDetails({
+    required this.id,
+    required this.message,
+    required this.authorName,
+    required this.authorEmail,
+    required this.date,
+    required this.files,
+    this.isMerge = false,
+    this.filesTruncated = false,
+  });
+
+  final String id;
+
+  /// Полное сообщение коммита.
+  final String message;
+  final String authorName;
+  final String authorEmail;
+  final DateTime date;
+  final List<CommitFile> files;
+  final bool isMerge;
+
+  /// Файлов больше [kCommitFilesLimit] — список обрезан.
+  final bool filesTruncated;
+
+  String get subject => message.split('\n').first;
+
+  String get shortId => id.length > 7 ? id.substring(0, 7) : id;
+
+  int get additions => files.fold(0, (sum, f) => sum + (f.additions ?? 0));
+  int get deletions => files.fold(0, (sum, f) => sum + (f.deletions ?? 0));
 }
 
 /// Запись истории коммитов.
@@ -91,10 +178,10 @@ class PullOutcome {
 class GitOps {
   GitOps({String? authorName, String? authorEmail})
     : authorName = (authorName ?? '').trim().isEmpty
-          ? 'GitClient'
+          ? 'BeaverGit'
           : authorName!.trim(),
       authorEmail = (authorEmail ?? '').trim().isEmpty
-          ? 'gitclient@users.noreply.github.com'
+          ? 'beavergit@users.noreply.github.com'
           : authorEmail!.trim();
 
   final String authorName;
@@ -334,6 +421,134 @@ class GitOps {
         return const <LogItem>[];
       }
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Детали коммита (изменённые файлы + патчи)
+
+  /// Что изменилось в коммите [commitId]: файлы, статистика, унифицированные
+  /// патчи. Считается в фоновом isolate, чтобы не подвешивать UI.
+  Future<CommitDetails> commitDetails(String dir, String commitId) {
+    return _guard(() async {
+      try {
+        return await Isolate.run(() => _readCommitDetails(dir, commitId));
+      } on GitOpsException {
+        rethrow;
+      } on GitException catch (e) {
+        throw GitOpsException(e.message);
+      } catch (e) {
+        throw GitOpsException('Не удалось прочитать коммит: $e');
+      }
+    });
+  }
+
+  static CommitDetails _readCommitDetails(String dir, String commitId) {
+    final repo = Repository.open(dir);
+    try {
+      final odb = repo.odb;
+      final commit = odb.readCommit(commitId);
+      final parentId = commit.parents.isEmpty ? null : commit.parents.first;
+      final oldTree = parentId == null
+          ? const <String, TreeEntry>{}
+          : repo.treeOfCommit(parentId);
+      final newTree = repo.treeOfCommit(commitId);
+      final paths = <String>{...oldTree.keys, ...newTree.keys}.toList()..sort();
+
+      final files = <CommitFile>[];
+      for (final path in paths) {
+        if (files.length >= kCommitFilesLimit) break;
+        final oldEntry = oldTree[path];
+        final newEntry = newTree[path];
+        if (oldEntry != null && newEntry != null) {
+          if (oldEntry.id == newEntry.id) {
+            if (oldEntry.mode == newEntry.mode) continue;
+            // Сменились только права — контент тот же.
+            files.add(
+              CommitFile(path: path, status: 'M', additions: 0, deletions: 0),
+            );
+            continue;
+          }
+        }
+        final status = oldEntry == null ? 'A' : (newEntry == null ? 'D' : 'M');
+        final before = oldEntry == null ? null : _readBlob(odb, oldEntry.id);
+        final after = newEntry == null ? null : _readBlob(odb, newEntry.id);
+        files.add(_diffFile(path, status, before, after));
+      }
+
+      return CommitDetails(
+        id: commitId,
+        message: commit.message.replaceFirst(RegExp(r'\n+$'), ''),
+        authorName: commit.author.name,
+        authorEmail: commit.author.email,
+        date: commit.author.time,
+        files: files,
+        isMerge: commit.parents.length > 1,
+        filesTruncated:
+            files.length >= kCommitFilesLimit &&
+            paths.length > kCommitFilesLimit,
+      );
+    } finally {
+      try {
+        repo.odb.close();
+      } catch (_) {}
+    }
+  }
+
+  /// Содержимое blob-объекта; null для submodule/отсутствующих объектов.
+  static Uint8List? _readBlob(ObjectDatabase odb, String id) {
+    try {
+      final obj = odb.read(id);
+      if (obj.type != ObjectType.blob) return null;
+      return obj.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static CommitFile _diffFile(
+    String path,
+    String status,
+    Uint8List? before,
+    Uint8List? after,
+  ) {
+    final b = before ?? Uint8List(0);
+    final a = after ?? Uint8List(0);
+    if (looksBinary(b) || looksBinary(a)) {
+      return CommitFile(path: path, status: status, binary: true);
+    }
+    if (b.length > kDiffMaxBytes ||
+        a.length > kDiffMaxBytes ||
+        b.length + a.length > kDiffMaxBytes * 2) {
+      return CommitFile(path: path, status: status, tooLarge: true);
+    }
+    final oldLines = splitLines(decodeText(b));
+    final newLines = splitLines(decodeText(a));
+    if (oldLines.length > kDiffMaxLines || newLines.length > kDiffMaxLines) {
+      return CommitFile(path: path, status: status, tooLarge: true);
+    }
+    final edits = diffLines(oldLines, newLines);
+    var additions = 0;
+    var deletions = 0;
+    for (final (kind, _) in edits) {
+      if (kind == '+') additions++;
+      if (kind == '-') deletions++;
+    }
+    final body = formatUnified(edits, context: 3);
+    var patch = body;
+    var truncated = false;
+    final lines = body.split('\n');
+    if (lines.length > kCommitPatchLinesLimit) {
+      patch = '${lines.take(kCommitPatchLinesLimit).join('\n')}\n';
+      truncated = true;
+    }
+    return CommitFile(
+      path: path,
+      status: status,
+      additions: additions,
+      deletions: deletions,
+      patch: patch.isEmpty ? null : patch,
+      patchTruncated: truncated,
+    );
   }
 
   // ---------------------------------------------------------------------------

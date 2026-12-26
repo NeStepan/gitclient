@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// client_id отдельного OAuth-приложения GitHub «GitClient»
+/// client_id отдельного OAuth-приложения GitHub (создано как «GitClient»,
+/// приложение в BeaverGit)
 /// (Device Flow включён в его настройках на github.com).
 ///
 /// Можно переопределить при сборке:

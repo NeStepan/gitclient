@@ -142,7 +142,7 @@ class GithubApi {
   Map<String, String> get _headers => {
     'Accept': 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'GitClient-Android',
+    'User-Agent': 'BeaverGit-Android',
     if (token.isNotEmpty) 'Authorization': 'Bearer $token',
   };
 

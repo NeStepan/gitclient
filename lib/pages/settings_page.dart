@@ -212,7 +212,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: Icon(Icons.info_outline),
-                  title: Text('GitClient 1.0.0'),
+                  title: Text('BeaverGit 1.0.0'),
                   subtitle: Text(
                     'Git-клиент на Flutter с чистым Dart-движком dargit: '
                     'клонирование в папку устройства, коммиты, pull/push, ветки '

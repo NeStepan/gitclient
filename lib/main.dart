@@ -9,17 +9,17 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await settingsStore.load();
   await reposStore.load();
-  runApp(const GitClientApp());
+  runApp(const BeaverGitApp());
 }
 
-class GitClientApp extends StatelessWidget {
-  const GitClientApp({super.key});
+class BeaverGitApp extends StatelessWidget {
+  const BeaverGitApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     const seed = Color(0xFF3F51B5);
     return MaterialApp(
-      title: 'GitClient',
+      title: 'BeaverGit',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: seed),

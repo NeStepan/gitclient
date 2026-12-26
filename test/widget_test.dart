@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:gitclient/main.dart';
-import 'package:gitclient/pages/github_device_login_page.dart';
-import 'package:gitclient/services/globals.dart';
+import 'package:beavergit/main.dart';
+import 'package:beavergit/pages/github_device_login_page.dart';
+import 'package:beavergit/services/globals.dart';
 
 void main() {
   testWidgets('smoke: вкладки, клонирование, настройки рендерятся', (
@@ -14,7 +14,7 @@ void main() {
     await settingsStore.load();
     await reposStore.load();
 
-    await tester.pumpWidget(const GitClientApp());
+    await tester.pumpWidget(const BeaverGitApp());
     await tester.pumpAndSettle();
     expect(find.text('Пока нет репозиториев'), findsOneWidget);
 
@@ -41,10 +41,10 @@ void main() {
     // Имя папки подставляется из URL.
     await tester.enterText(
       find.byType(TextField).first,
-      'https://github.com/NeStepan/gitclient.git',
+      'https://github.com/NeStepan/beavergit.git',
     );
     await tester.pump();
-    expect(find.textContaining('/gitclient'), findsWidgets);
+    expect(find.textContaining('/beavergit'), findsWidgets);
   });
 
   testWidgets('device-flow: без сети показывает ошибку и «Повторить»', (

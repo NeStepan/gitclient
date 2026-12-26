@@ -34,9 +34,9 @@ Future<bool> hasStoragePermission() async {
 
 /// Папка по умолчанию для клонирования.
 String defaultBaseDir() {
-  if (Platform.isAndroid) return '/storage/emulated/0/GitClient';
+  if (Platform.isAndroid) return '/storage/emulated/0/BeaverGit';
   final home = Platform.environment['HOME'] ?? '.';
-  return '$home/GitClient';
+  return '$home/BeaverGit';
 }
 
 /// Склейка пути без пакета path.
